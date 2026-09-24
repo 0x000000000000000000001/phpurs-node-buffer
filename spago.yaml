@@ -1,0 +1,15 @@
+package:
+  name: node-buffer
+  dependencies:
+    - arraybuffer-types
+    - effect
+    - functions
+    - maybe
+    - nullable
+    - partial
+    - prelude
+    - st
+    - unsafe-coerce
+workspace:
+  packageSet:
+    registry: 77.7.0
