@@ -7,3 +7,6 @@
 output/
 output.bak/
 package-lock.json
+
+# Shared PHP editing conventions.
+!/.editorconfig
