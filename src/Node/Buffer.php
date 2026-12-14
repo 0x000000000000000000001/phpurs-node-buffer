@@ -1,8 +1,42 @@
 <?php
+declare(strict_types=1);
 
-$poolSizeValue = 8192;
+namespace Node\Buffer;
 
-$packNumber = static function (string $ty, float $value): string {
+function byteBufferClass(): string
+{
+    if (\class_exists('\Node\Buffer\Immutable\Ffi\ByteBuffer', false)) {
+        return '\Node\Buffer\Immutable\Ffi\ByteBuffer';
+    }
+    if (\class_exists('\Node\Buffer\Immutable\ByteBuffer', false)) {
+        return '\Node\Buffer\Immutable\ByteBuffer';
+    }
+    throw new \RuntimeException('Node.Buffer.Immutable ByteBuffer class is not loaded.');
+}
+
+function newByteBuffer(string $bytes): object
+{
+    $class = byteBufferClass();
+    return $class::fromRaw($bytes);
+}
+
+function coerceByteBuffer(mixed $buff): object
+{
+    $class = byteBufferClass();
+    return $class::coerce($buff);
+}
+
+function poolSizeState(?int $next = null): int
+{
+    static $poolSize = 8192;
+    if ($next !== null) {
+        $poolSize = $next;
+    }
+    return $poolSize;
+}
+
+function packNumber(string $ty, float $value): string
+{
     return match ($ty) {
         'UInt8' => \pack('C', (int) $value),
         'Int8' => \pack('c', (int) $value),
@@ -20,9 +54,10 @@ $packNumber = static function (string $ty, float $value): string {
         'DoubleBE' => \pack('E', $value),
         default => '',
     };
-};
+}
 
-$encodeString = static function (string $str, string $enc): string {
+function encodeString(string $str, string $enc): string
+{
     return match (\strtolower($enc)) {
         'hex' => \hex2bin($str) ?: '',
         'base64' => \base64_decode($str, false) ?: '',
@@ -30,86 +65,13 @@ $encodeString = static function (string $str, string $enc): string {
         'latin1', 'binary' => \mb_convert_encoding($str, 'ISO-8859-1', 'UTF-8'),
         default => $str,
     };
-};
+}
 
-$exports = [];
-
-$exports['allocUnsafeImpl'] = static function ($size): \Node\Buffer\Immutable\ByteBuffer {
-    return \Node\Buffer\Immutable\ByteBuffer::fromRaw(\str_repeat("\0", \max(0, (int) $size)));
-};
-
-$exports['allocUnsafeSlowImpl'] = static function ($size): \Node\Buffer\Immutable\ByteBuffer {
-    return \Node\Buffer\Immutable\ByteBuffer::fromRaw(\str_repeat("\0", \max(0, (int) $size)));
-};
-
-$exports['freezeImpl'] = static function ($buff): \Node\Buffer\Immutable\ByteBuffer {
-    return \Node\Buffer\Immutable\ByteBuffer::fromRaw(\Node\Buffer\Immutable\ByteBuffer::coerce($buff)->rawBytes());
-};
-
-$exports['thawImpl'] = static function ($buff): \Node\Buffer\Immutable\ByteBuffer {
-    return \Node\Buffer\Immutable\ByteBuffer::fromRaw(\Node\Buffer\Immutable\ByteBuffer::coerce($buff)->rawBytes());
-};
-
-$exports['writeInternal'] = static function ($ty, $value, $offset, $buff) use ($packNumber): void {
-    $b = \Node\Buffer\Immutable\ByteBuffer::coerce($buff);
-    $packed = $packNumber((string) $ty, (float) $value);
-    $b->writeBytesAt((int) $offset, $packed);
-};
-
-$exports['writeStringInternal'] = static function ($enc, $offset, $length, $value, $buff) use (
-    $encodeString,
-): int {
-    $b = \Node\Buffer\Immutable\ByteBuffer::coerce($buff);
-    $bytes = $encodeString((string) $value, (string) $enc);
-    $limit = \max(0, (int) $length);
-    if (\strlen($bytes) > $limit) {
-        $bytes = \substr($bytes, 0, $limit);
-    }
-    return $b->writeBytesAt((int) $offset, $bytes);
-};
-
-$exports['setAtOffsetImpl'] = static function ($val, $offset, $buff): void {
-    $b = \Node\Buffer\Immutable\ByteBuffer::coerce($buff);
-    $pos = (int) $offset;
-    if ($pos >= 0 && $pos < $b->length) {
-        $b->backing->bytes[$b->offset + $pos] = \chr(((int) $val) & 0xff);
-    }
-};
-
-$exports['copyImpl'] = static function ($srcStart, $srcEnd, $src, $targStart, $targ): int {
-    $s = \Node\Buffer\Immutable\ByteBuffer::coerce($src);
-    $t = \Node\Buffer\Immutable\ByteBuffer::coerce($targ);
-    $start = \max(0, (int) $srcStart);
-    $end = \min($s->length, (int) $srcEnd);
-    if ($end <= $start) {
-        return 0;
-    }
-    $slice = \substr($s->rawBytes(), $start, $end - $start);
-    return $t->writeBytesAt((int) $targStart, $slice);
-};
-
-$exports['fillImpl'] = static function ($octet, $start, $end, $buff): void {
-    $b = \Node\Buffer\Immutable\ByteBuffer::coerce($buff);
-    $s = \max(0, (int) $start);
-    $e = \min($b->length, (int) $end);
-    if ($e <= $s) {
-        return;
-    }
-    $b->writeBytesAt($s, \str_repeat(\chr(((int) $octet) & 0xff), $e - $s));
-};
-
-$exports['poolSize'] = static function () use (&$poolSizeValue): int {
-    return $poolSizeValue;
-};
-
-$exports['setPoolSizeImpl'] = static function ($size) use (&$poolSizeValue): void {
-    $poolSizeValue = (int) $size;
-};
-
-$swapChunks = static function ($buff, int $width): \Node\Buffer\Immutable\ByteBuffer {
-    $b = \Node\Buffer\Immutable\ByteBuffer::coerce($buff);
+function swapChunks(mixed $buff, int $width): object
+{
+    $b = coerceByteBuffer($buff);
     if ($b->length % $width !== 0) {
-        throw new \RangeException("Buffer size must be a multiple of " . ($width * 8) . "-bits");
+        throw new \RangeException('Buffer size must be a multiple of ' . ($width * 8) . '-bits');
     }
     $raw = $b->rawBytes();
     $out = '';
@@ -118,28 +80,109 @@ $swapChunks = static function ($buff, int $width): \Node\Buffer\Immutable\ByteBu
     }
     $b->writeBytesAt(0, $out);
     return $b;
-};
+}
 
-$exports['swap16Impl'] = static function ($buff) use ($swapChunks): \Node\Buffer\Immutable\ByteBuffer {
-    return $swapChunks($buff, 2);
-};
+function allocUnsafeImpl(int $size): object
+{
+    return newByteBuffer(\str_repeat("\0", \max(0, $size)));
+}
 
-$exports['swap32Impl'] = static function ($buff) use ($swapChunks): \Node\Buffer\Immutable\ByteBuffer {
-    return $swapChunks($buff, 4);
-};
+function allocUnsafeSlowImpl(int $size): object
+{
+    return newByteBuffer(\str_repeat("\0", \max(0, $size)));
+}
 
-$exports['swap64Impl'] = static function ($buff) use ($swapChunks): \Node\Buffer\Immutable\ByteBuffer {
-    return $swapChunks($buff, 8);
-};
+function freezeImpl(mixed $buff): object
+{
+    return newByteBuffer(coerceByteBuffer($buff)->rawBytes());
+}
 
-$exports['transcodeImpl'] = static function ($buff, $from, $to) use ($encodeString): \Node\Buffer\Immutable\ByteBuffer {
-    $raw = \Node\Buffer\Immutable\ByteBuffer::coerce($buff)->rawBytes();
-    $utf8 = match (\strtolower((string) $from)) {
+function thawImpl(mixed $buff): object
+{
+    return newByteBuffer(coerceByteBuffer($buff)->rawBytes());
+}
+
+function writeInternal(string $ty, float $value, int $offset, mixed $buff): void
+{
+    $b = coerceByteBuffer($buff);
+    $b->writeBytesAt($offset, packNumber($ty, $value));
+}
+
+function writeStringInternal(string $enc, int $offset, int $length, string $value, mixed $buff): int
+{
+    $b = coerceByteBuffer($buff);
+    $bytes = encodeString($value, $enc);
+    $limit = \max(0, $length);
+    if (\strlen($bytes) > $limit) {
+        $bytes = \substr($bytes, 0, $limit);
+    }
+    return $b->writeBytesAt($offset, $bytes);
+}
+
+function setAtOffsetImpl(int $val, int $offset, mixed $buff): void
+{
+    $b = coerceByteBuffer($buff);
+    if ($offset >= 0 && $offset < $b->length) {
+        $b->backing->bytes[$b->offset + $offset] = \chr($val & 0xff);
+    }
+}
+
+function copyImpl(int $srcStart, int $srcEnd, mixed $src, int $targStart, mixed $targ): int
+{
+    $s = coerceByteBuffer($src);
+    $t = coerceByteBuffer($targ);
+    $start = \max(0, $srcStart);
+    $end = \min($s->length, $srcEnd);
+    if ($end <= $start) {
+        return 0;
+    }
+    $slice = \substr($s->rawBytes(), $start, $end - $start);
+    return $t->writeBytesAt($targStart, $slice);
+}
+
+function fillImpl(int $octet, int $start, int $end, mixed $buff): void
+{
+    $b = coerceByteBuffer($buff);
+    $s = \max(0, $start);
+    $e = \min($b->length, $end);
+    if ($e <= $s) {
+        return;
+    }
+    $b->writeBytesAt($s, \str_repeat(\chr($octet & 0xff), $e - $s));
+}
+
+function poolSize(): int
+{
+    return poolSizeState();
+}
+
+function setPoolSizeImpl(int $size): void
+{
+    poolSizeState($size);
+}
+
+function swap16Impl(mixed $buff): object
+{
+    return swapChunks($buff, 2);
+}
+
+function swap32Impl(mixed $buff): object
+{
+    return swapChunks($buff, 4);
+}
+
+function swap64Impl(mixed $buff): object
+{
+    return swapChunks($buff, 8);
+}
+
+function transcodeImpl(mixed $buff, string $from, string $to): object
+{
+    $raw = coerceByteBuffer($buff)->rawBytes();
+    $utf8 = match (\strtolower($from)) {
         'utf16le', 'ucs2', 'ucs-2' => \mb_convert_encoding($raw, 'UTF-8', 'UTF-16LE'),
         'latin1', 'binary' => \mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-1'),
         default => $raw,
     };
-    return \Node\Buffer\Immutable\ByteBuffer::fromRaw($encodeString($utf8, (string) $to));
-};
-
-return $exports;
+    return newByteBuffer(encodeString($utf8, $to));
+}

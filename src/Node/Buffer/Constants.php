@@ -1,4 +1,7 @@
 <?php
+declare(strict_types=1);
+
+namespace Node\Buffer\Constants;
 
 function inspectMaxBytes(): int
 {

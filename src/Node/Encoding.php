@@ -1,9 +1,9 @@
 <?php
+declare(strict_types=1);
 
-$exports = [];
+namespace Node\Encoding;
 
-$exports['byteLengthImpl'] = function ($str, $enc) {
-    return strlen($str);
-};
-
-return $exports;
+function byteLengthImpl(string $str, string $enc): int
+{
+    return \strlen($str);
+}

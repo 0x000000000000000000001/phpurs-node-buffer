@@ -1,9 +1,12 @@
 <?php
+declare(strict_types=1);
+
+namespace Node\Buffer\Immutable;
 
 // Shared mutable byte-slice view backing both ImmutableBuffer and Buffer so
 // `slice` shares memory and `freeze`/`thaw` clone safely while `__toString()`
 // stays directly usable with PHP string I/O functions.
-if (!\class_exists(\Node\Buffer\Immutable\ByteBuffer::class, false)) {
+if (!\class_exists(ByteBuffer::class, false)) {
     final class ByteBuffer implements \Stringable
     {
         public \stdClass $backing;
@@ -62,7 +65,8 @@ if (!\class_exists(\Node\Buffer\Immutable\ByteBuffer::class, false)) {
     }
 }
 
-$encodeStr = static function (string $str, string $enc): string {
+function encodeStr(string $str, string $enc): string
+{
     return match (\strtolower($enc)) {
         'hex' => \hex2bin($str) ?: '',
         'base64' => \base64_decode($str, false) ?: '',
@@ -70,9 +74,10 @@ $encodeStr = static function (string $str, string $enc): string {
         'latin1', 'binary' => \mb_convert_encoding($str, 'ISO-8859-1', 'UTF-8'),
         default => $str,
     };
-};
+}
 
-$decodeStr = static function (string $raw, string $enc): string {
+function decodeStr(string $raw, string $enc): string
+{
     return match (\strtolower($enc)) {
         'hex' => \bin2hex($raw),
         'base64' => \base64_encode($raw),
@@ -80,11 +85,10 @@ $decodeStr = static function (string $raw, string $enc): string {
         'latin1', 'binary' => \mb_convert_encoding($raw, 'UTF-8', 'ISO-8859-1'),
         default => $raw,
     };
-};
+}
 
-$exports = [];
-
-$exports['showImpl'] = static function ($buff): string {
+function showImpl(mixed $buff): string
+{
     $raw = ByteBuffer::coerce($buff)->rawBytes();
     if ($raw === '') {
         return '<Buffer>';
@@ -93,73 +97,83 @@ $exports['showImpl'] = static function ($buff): string {
     $hex = \rtrim(\chunk_split(\bin2hex($shown), 2, ' '));
     $more = \strlen($raw) > 50 ? ' ... ' . (\strlen($raw) - 50) . ' more bytes' : '';
     return '<Buffer ' . $hex . $more . '>';
-};
+}
 
-$exports['eqImpl'] = static function ($a, $b): bool {
+function eqImpl(mixed $a, mixed $b): bool
+{
     return ByteBuffer::coerce($a)->rawBytes() === ByteBuffer::coerce($b)->rawBytes();
-};
+}
 
-$exports['compareImpl'] = static function ($a, $b): int {
+function compareImpl(mixed $a, mixed $b): int
+{
     return \strcmp(ByteBuffer::coerce($a)->rawBytes(), ByteBuffer::coerce($b)->rawBytes());
-};
+}
 
-$exports['comparePartsImpl'] = static function (
-    $src,
-    $target,
-    $targetStart,
-    $targetEnd,
-    $sourceStart,
-    $sourceEnd,
+function comparePartsImpl(
+    mixed $src,
+    mixed $target,
+    int $targetStart,
+    int $targetEnd,
+    int $sourceStart,
+    int $sourceEnd,
 ): int {
     $source = \substr(
         ByteBuffer::coerce($src)->rawBytes(),
-        (int) $sourceStart,
-        \max(0, (int) $sourceEnd - (int) $sourceStart),
+        $sourceStart,
+        \max(0, $sourceEnd - $sourceStart),
     );
     $part = \substr(
         ByteBuffer::coerce($target)->rawBytes(),
-        (int) $targetStart,
-        \max(0, (int) $targetEnd - (int) $targetStart),
+        $targetStart,
+        \max(0, $targetEnd - $targetStart),
     );
     $cmp = \strcmp($source, $part);
     return $cmp < 0 ? -1 : ($cmp > 0 ? 1 : 0);
-};
+}
 
-$exports['alloc'] = static function ($size): ByteBuffer {
-    return ByteBuffer::fromRaw(\str_repeat("\0", \max(0, (int) $size)));
-};
+function alloc(int $size): ByteBuffer
+{
+    return ByteBuffer::fromRaw(\str_repeat("\0", \max(0, $size)));
+}
 
-$exports['fromArray'] = static function ($octets): ByteBuffer {
+function fromArray(array $octets): ByteBuffer
+{
     $out = '';
     foreach ($octets as $octet) {
         $out .= \chr(((int) $octet) & 0xff);
     }
     return ByteBuffer::fromRaw($out);
-};
+}
 
-$exports['toArray'] = static function ($buff): array {
+function toArray(mixed $buff): array
+{
     $raw = ByteBuffer::coerce($buff)->rawBytes();
     if ($raw === '') {
         return [];
     }
-    return \array_values(\unpack('C*', $raw));
-};
+    $unpacked = \unpack('C*', $raw);
+    return $unpacked === false ? [] : \array_values($unpacked);
+}
 
-$exports['toArrayBuffer'] = static function ($buff): string {
+function toArrayBuffer(mixed $buff): string
+{
     return ByteBuffer::coerce($buff)->rawBytes();
-};
+}
 
-$exports['fromArrayBuffer'] = static function ($ab): ByteBuffer {
+function fromArrayBuffer(mixed $ab): ByteBuffer
+{
     return ByteBuffer::fromRaw((string) $ab);
-};
+}
 
-$exports['fromStringImpl'] = static function ($str, $encoding) use ($encodeStr): ByteBuffer {
-    return ByteBuffer::fromRaw($encodeStr((string) $str, (string) $encoding));
-};
+function fromStringImpl(string $str, string $encoding): ByteBuffer
+{
+    return ByteBuffer::fromRaw(encodeStr($str, $encoding));
+}
 
-$exports['readImpl'] = static function ($ty, $offset, $buff): float {
+function readImpl(string $ty, int $offset, mixed $buff): float
+{
     $raw = ByteBuffer::coerce($buff)->rawBytes();
-    $sub = \substr($raw, (int) $offset);
+    $sub = \substr($raw, $offset);
     return (float) match ($ty) {
         'UInt8' => \unpack('C', $sub)[1],
         'Int8' => \unpack('c', $sub)[1],
@@ -177,58 +191,62 @@ $exports['readImpl'] = static function ($ty, $offset, $buff): float {
         'DoubleBE' => \unpack('E', $sub)[1],
         default => 0.0,
     };
-};
+}
 
-$exports['readStringImpl'] = static function ($enc, $start, $end, $buff) use ($decodeStr): string {
+function readStringImpl(string $enc, int $start, int $end, mixed $buff): string
+{
     $raw = ByteBuffer::coerce($buff)->rawBytes();
-    $sub = \substr($raw, (int) $start, \max(0, (int) $end - (int) $start));
-    return $decodeStr($sub, (string) $enc);
-};
+    $sub = \substr($raw, $start, \max(0, $end - $start));
+    return decodeStr($sub, $enc);
+}
 
-$exports['toStringImpl'] = static function ($enc, $buff) use ($decodeStr): string {
-    return $decodeStr(ByteBuffer::coerce($buff)->rawBytes(), (string) $enc);
-};
+function toStringImpl(string $enc, mixed $buff): string
+{
+    return decodeStr(ByteBuffer::coerce($buff)->rawBytes(), $enc);
+}
 
-$exports['toStringSubImpl'] = static function ($enc, $start, $end, $buff) use ($decodeStr): string {
+function toStringSubImpl(mixed $enc, int $start, int $end, mixed $buff): string
+{
     $raw = ByteBuffer::coerce($buff)->rawBytes();
-    $sub = \substr($raw, (int) $start, \max(0, (int) $end - (int) $start));
-    return $decodeStr($sub, \is_string($enc) ? $enc : 'utf8');
-};
+    $sub = \substr($raw, $start, \max(0, $end - $start));
+    return decodeStr($sub, \is_string($enc) ? $enc : 'utf8');
+}
 
-$exports['getAtOffsetImpl'] = static function ($offset, $buff): ?int {
+function getAtOffsetImpl(int $offset, mixed $buff): ?int
+{
     $b = ByteBuffer::coerce($buff);
-    $offset = (int) $offset;
     if ($offset < 0 || $offset >= $b->length) {
         return null;
     }
     return \ord($b->backing->bytes[$b->offset + $offset]);
-};
+}
 
-$exports['sliceImpl'] = static function ($start, $end, $buff): ByteBuffer {
+function sliceImpl(int $start, int $end, mixed $buff): ByteBuffer
+{
     $b = ByteBuffer::coerce($buff);
-    $s = (int) $start;
-    $e = (int) $end;
-    if ($s < 0) {
-        $s = \max(0, $b->length + $s);
+    if ($start < 0) {
+        $start = \max(0, $b->length + $start);
     }
-    if ($e < 0) {
-        $e = \max(0, $b->length + $e);
+    if ($end < 0) {
+        $end = \max(0, $b->length + $end);
     }
-    $s = \min($s, $b->length);
-    $e = \min($e, $b->length);
-    return new ByteBuffer($b->backing, $b->offset + $s, \max(0, $e - $s));
-};
+    $start = \min($start, $b->length);
+    $end = \min($end, $b->length);
+    return new ByteBuffer($b->backing, $b->offset + $start, \max(0, $end - $start));
+}
 
-$exports['concat'] = static function ($buffs): ByteBuffer {
+function concat(array $buffs): ByteBuffer
+{
     $out = '';
     foreach ($buffs as $b) {
         $out .= ByteBuffer::coerce($b)->rawBytes();
     }
     return ByteBuffer::fromRaw($out);
-};
+}
 
-$exports['concatToLength'] = static function ($buffs, $totalLength): ByteBuffer {
-    $len = \max(0, (int) $totalLength);
+function concatToLength(array $buffs, int $totalLength): ByteBuffer
+{
+    $len = \max(0, $totalLength);
     $out = '';
     foreach ($buffs as $b) {
         $out .= ByteBuffer::coerce($b)->rawBytes();
@@ -242,10 +260,9 @@ $exports['concatToLength'] = static function ($buffs, $totalLength): ByteBuffer 
         $out = \substr($out, 0, $len);
     }
     return ByteBuffer::fromRaw($out);
-};
+}
 
-$exports['size'] = static function ($buff): int {
+function size(mixed $buff): int
+{
     return ByteBuffer::coerce($buff)->length;
-};
-
-return $exports;
+}
